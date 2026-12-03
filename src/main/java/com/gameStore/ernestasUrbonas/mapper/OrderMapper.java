@@ -45,7 +45,7 @@ public class OrderMapper {
             itemDTO.setId(item.getId());
             itemDTO.setProductId(item.getProduct().getId());
             itemDTO.setQuantity(item.getQuantity());
-            itemDTO.setPrice(item.getProduct().getPrice());
+            itemDTO.setPrice(item.getPrice());
             return itemDTO;
         }).collect(Collectors.toList()));
 

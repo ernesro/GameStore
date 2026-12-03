@@ -84,7 +84,6 @@ class OrderServiceTest {
         itemRequestDTO.setQuantity(2);
 
         requestDTO = new OrderRequestDTO();
-        requestDTO.setUserId(1L);
         requestDTO.setItems(List.of(itemRequestDTO));
         requestDTO.setWarehouseId(1L);
 
@@ -105,7 +104,7 @@ class OrderServiceTest {
 
         StockDTO stockDTO = new StockDTO(1L, 1L, 1L, 99);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderMapper.toEntity(requestDTO)).thenReturn(order);
         when(productRepository.findById(10L)).thenReturn(Optional.of(product));
         when(stockService.findStockByWarehouseAndProduct(1L, 10L)).thenReturn(stockDTO);
@@ -115,7 +114,7 @@ class OrderServiceTest {
 
         //ACT-------------------------------------------------------------------------
 
-        OrderResponseDTO result = orderService.createOrder(requestDTO);
+        OrderResponseDTO result = orderService.createOrder(requestDTO, "user");
 
         //ASSERT----------------------------------------------------------------------
 
@@ -134,7 +133,7 @@ class OrderServiceTest {
         orderItem.setQuantity(3); // 3 units × 29.99 = 89.97
         StockDTO stockDTO = new StockDTO(1L, 1L, 1L, 99);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderMapper.toEntity(requestDTO)).thenReturn(order);
         when(productRepository.findById(10L)).thenReturn(Optional.of(product));
         when(stockService.findStockByWarehouseAndProduct(1L, 10L)).thenReturn(stockDTO);
@@ -149,7 +148,7 @@ class OrderServiceTest {
 
         //ACT-------------------------------------------------------------------------
 
-        orderService.createOrder(requestDTO);
+        orderService.createOrder(requestDTO, "user");
 
         //ASSERT----------------------------------------------------------------------
 
@@ -161,11 +160,11 @@ class OrderServiceTest {
 
         //ARRANGE---------------------------------------------------------------------
 
-        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("user")).thenReturn(Optional.empty());
 
         //ACT AND ASSERT--------------------------------------------------------------
 
-        assertThatThrownBy(() -> orderService.createOrder(requestDTO))
+        assertThatThrownBy(() -> orderService.createOrder(requestDTO, "user"))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("User not found");
 
@@ -177,13 +176,13 @@ class OrderServiceTest {
 
         //ARRANGE---------------------------------------------------------------------
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderMapper.toEntity(requestDTO)).thenReturn(order);
         when(productRepository.findById(10L)).thenReturn(Optional.empty());
 
         //ACT AND ASSERT--------------------------------------------------------------
 
-        assertThatThrownBy(() -> orderService.createOrder(requestDTO))
+        assertThatThrownBy(() -> orderService.createOrder(requestDTO, "user"))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Product not found");
 
@@ -197,14 +196,14 @@ class OrderServiceTest {
 
         StockDTO stockDTO = new StockDTO(1L, 1L, 1L, 0);
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderMapper.toEntity(requestDTO)).thenReturn(order);
         when(productRepository.findById(10L)).thenReturn(Optional.of(product));
         when(stockService.findStockByWarehouseAndProduct(1L, 10L)).thenReturn(stockDTO);
 
         //ACT AND ASSERT--------------------------------------------------------------
 
-        assertThatThrownBy(() -> orderService.createOrder(requestDTO))
+        assertThatThrownBy(() -> orderService.createOrder(requestDTO, "user"))
                 .isInstanceOf(NegativeStockException.class)
                 .hasMessageContaining("Cannot create the order.");
 
@@ -216,7 +215,7 @@ class OrderServiceTest {
 
         //ARRANGE---------------------------------------------------------------------
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderMapper.toEntity(requestDTO)).thenReturn(order);
         when(productRepository.findById(10L)).thenReturn(Optional.of(product));
         when(stockService.findStockByWarehouseAndProduct(1L, 10L))
@@ -224,7 +223,7 @@ class OrderServiceTest {
 
         //ACT AND ASSERT--------------------------------------------------------------
 
-        assertThatThrownBy(() -> orderService.createOrder(requestDTO))
+        assertThatThrownBy(() -> orderService.createOrder(requestDTO, "user"))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Warehouse not found");
 
@@ -241,12 +240,13 @@ class OrderServiceTest {
         //ARRANGE---------------------------------------------------------------------
 
         List<Order> orders = List.of(order, new Order());
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderRepository.findAllByUserId(1L)).thenReturn(orders);
         when(orderMapper.toResponseDTO(any(Order.class))).thenReturn(responseDTO);
 
         //ACT-------------------------------------------------------------------------
 
-        List<OrderResponseDTO> result = orderService.getAllOrdersByUser(1L);
+        List<OrderResponseDTO> result = orderService.getAllOrdersByUser(1L, "user", false);
 
         //ASSERT----------------------------------------------------------------------
 
@@ -261,15 +261,70 @@ class OrderServiceTest {
 
         //ARRANGE---------------------------------------------------------------------
 
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
         when(orderRepository.findAllByUserId(1L)).thenReturn(List.of());
 
         //ACT-------------------------------------------------------------------------
 
-        List<OrderResponseDTO> result = orderService.getAllOrdersByUser(1L);
+        List<OrderResponseDTO> result = orderService.getAllOrdersByUser(1L, "user", false);
 
         //ASSERT----------------------------------------------------------------------
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void getAllOrdersByUser_shouldUseAuthenticatedUser_whenUserIdIsNull() {
+
+        //ARRANGE---------------------------------------------------------------------
+
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
+        when(orderRepository.findAllByUserId(1L)).thenReturn(List.of(order));
+        when(orderMapper.toResponseDTO(order)).thenReturn(responseDTO);
+
+        //ACT-------------------------------------------------------------------------
+
+        List<OrderResponseDTO> result = orderService.getAllOrdersByUser(null, "user", false);
+
+        //ASSERT----------------------------------------------------------------------
+
+        assertThat(result).hasSize(1);
+        verify(orderRepository).findAllByUserId(1L);
+    }
+
+    @Test
+    void getAllOrdersByUser_shouldThrowForbidden_whenUserRequestsAnotherUsersOrders() {
+
+        //ARRANGE---------------------------------------------------------------------
+
+        when(userRepository.findByUsername("user")).thenReturn(Optional.of(user));
+
+        //ACT AND ASSERT--------------------------------------------------------------
+
+        assertThatThrownBy(() -> orderService.getAllOrdersByUser(2L, "user", false))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("own orders");
+
+        verify(orderRepository, never()).findAllByUserId(any());
+    }
+
+    @Test
+    void getAllOrdersByUser_shouldAllowAdminToQueryAnotherUser() {
+
+        //ARRANGE---------------------------------------------------------------------
+
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
+        when(orderRepository.findAllByUserId(2L)).thenReturn(List.of(order));
+        when(orderMapper.toResponseDTO(order)).thenReturn(responseDTO);
+
+        //ACT-------------------------------------------------------------------------
+
+        List<OrderResponseDTO> result = orderService.getAllOrdersByUser(2L, "admin", true);
+
+        //ASSERT----------------------------------------------------------------------
+
+        assertThat(result).hasSize(1);
+        verify(orderRepository).findAllByUserId(2L);
     }
 
     // =========================================================================

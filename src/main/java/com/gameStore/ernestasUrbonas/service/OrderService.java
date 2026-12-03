@@ -63,9 +63,8 @@ public class OrderService {
      * @return The created OrderDTO.
      */
     @Transactional
-    public OrderResponseDTO createOrder(OrderRequestDTO dto) {
-        UserEntity user = userRepository.findById(dto.getUserId())
-                .orElseThrow(() -> new NotFoundException("User not found"));
+    public OrderResponseDTO createOrder(OrderRequestDTO dto, String username) {
+        UserEntity user = getCurrentUser(username);
 
         Order order = orderMapper.toEntity(dto);
         order.setUser(user);
@@ -98,7 +97,7 @@ public class OrderService {
             item.setOrder(order);
             item.setPrice(product.getPrice());
 
-            total += product.getPrice() * item.getQuantity();
+            total += item.getPrice() * item.getQuantity();
         }
 
         order.setPrice(total);
@@ -112,16 +111,41 @@ public class OrderService {
     }
 
     /**
-     * Find all user orders.
+     * Find all orders for a user.
      *
-     * @return The list of all Orders as OrderResponseDTO.
+     * <p>Regular users can only access their own orders. Admins may query any user.</p>
+     *
+     * @param userId  Requested user ID. When null, the authenticated user's orders are returned.
+     * @param username Authenticated username extracted from the JWT.
+     * @param isAdmin  Whether the authenticated user has the ADMIN role.
+     * @return The list of Orders as OrderResponseDTO.
      */
-    @Transactional
-    public List<OrderResponseDTO> getAllOrdersByUser(Long userId) {
-        List<Order> orders = this.orderRepository.findAllByUserId(userId);
+    @Transactional(readOnly = true)
+    public List<OrderResponseDTO> getAllOrdersByUser(Long userId, String username, boolean isAdmin) {
+        UserEntity currentUser = getCurrentUser(username);
+        Long targetUserId = resolveTargetUserId(userId, currentUser, isAdmin);
+
+        List<Order> orders = this.orderRepository.findAllByUserId(targetUserId);
         return orders.stream()
                 .map(this.orderMapper::toResponseDTO)
                 .collect(Collectors.toList());
+    }
+
+    private Long resolveTargetUserId(Long requestedUserId, UserEntity currentUser, boolean isAdmin) {
+        if (requestedUserId == null) {
+            return currentUser.getId();
+        }
+
+        if (!isAdmin && !requestedUserId.equals(currentUser.getId())) {
+            throw new ForbiddenException("You can only access your own orders");
+        }
+
+        return requestedUserId;
+    }
+
+    private UserEntity getCurrentUser(String username) {
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     /**

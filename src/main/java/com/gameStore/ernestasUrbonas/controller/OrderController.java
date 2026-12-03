@@ -10,10 +10,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -66,22 +69,25 @@ public class OrderController {
                     )
             }
     )
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @PostMapping
-    public ResponseEntity<OrderResponseDTO> createOrder(@RequestBody OrderRequestDTO orderRequestDTO) {
-        OrderResponseDTO createdOrderDTO = orderService.createOrder(orderRequestDTO);
+    public ResponseEntity<OrderResponseDTO> createOrder(@Valid @RequestBody OrderRequestDTO orderRequestDTO,
+                                                        @AuthenticationPrincipal String username) {
+        OrderResponseDTO createdOrderDTO = orderService.createOrder(orderRequestDTO, username);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdOrderDTO);
     }
 
     /**
-     * Get all orders for a specific user.
+     * Get all orders for the authenticated user, or for another user when the caller is an admin.
      *
-     * @param userId ID of the user whose orders are to be retrieved.
+     * @param userId        Optional user ID. Regular users may only request their own ID.
+     * @param username      Authenticated username extracted from the JWT.
+     * @param authentication Current authentication, used to check the ADMIN role.
      * @return List of OrderResponseDTO.
      */
     @Operation(
-            summary = "Get all orders for a specific user",
-            description = "Retrieves all orders associated with the specified user ID.",
+            summary = "Get the authenticated user's orders",
+            description = "Returns the orders of the authenticated user. Admins may pass a userId to query another user's orders.",
             operationId = "getAllUserOrders",
             tags = {"orders"},
             responses = {
@@ -90,6 +96,12 @@ public class OrderController {
                             description = "Orders retrieved successfully",
                             content = @Content(mediaType = "application/json",
                                     schema = @Schema(implementation = OrderResponseDTO.class))
+                    ),
+                    @ApiResponse(
+                            responseCode = "403",
+                            description = "A non-admin user tried to access another user's orders",
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = ErrorDetail.class))
                     ),
                     @ApiResponse(
                             responseCode = "404",
@@ -107,8 +119,18 @@ public class OrderController {
     )
     @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @GetMapping
-    public ResponseEntity<List<OrderResponseDTO>> getAllUserOrders(@RequestParam Long userId) {
-        return ResponseEntity.ok(orderService.getAllOrdersByUser(userId));
+    public ResponseEntity<List<OrderResponseDTO>> getAllUserOrders(
+            @RequestParam(required = false) Long userId,
+            @AuthenticationPrincipal String username,
+            Authentication authentication) {
+        return ResponseEntity.ok(
+                orderService.getAllOrdersByUser(userId, username, isAdmin(authentication))
+        );
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 
     /**
@@ -157,7 +179,7 @@ public class OrderController {
     )
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping
-    public ResponseEntity<OrderResponseDTO> updateOrder(@RequestBody OrderUpdateDTO orderUpdateDTO) {
+    public ResponseEntity<OrderResponseDTO> updateOrder(@Valid @RequestBody OrderUpdateDTO orderUpdateDTO) {
         return ResponseEntity.ok(orderService.updateOrder(orderUpdateDTO));
     }
 

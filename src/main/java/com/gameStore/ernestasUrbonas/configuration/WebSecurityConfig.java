@@ -34,7 +34,8 @@ public class WebSecurityConfig {
             "/swagger-ui/**",
             "/v2/api-docs/**",
             "/swagger-resources/**",
-            "/auth/login"
+            "/auth/login",
+            "/auth/register"
     };
 
     @Autowired
