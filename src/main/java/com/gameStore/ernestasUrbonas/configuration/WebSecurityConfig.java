@@ -54,6 +54,7 @@ public class WebSecurityConfig {
                 )
                 .authorizeHttpRequests(authz -> authz
                         .requestMatchers(AUTH_WHITE_LIST).permitAll()
+                        .requestMatchers("/auth/refresh", "/auth/logout").permitAll()
                         .requestMatchers("/api/products/**").authenticated()
                         .requestMatchers("/api/stocks/**").authenticated()
                         .requestMatchers("/api/orders/**").authenticated()

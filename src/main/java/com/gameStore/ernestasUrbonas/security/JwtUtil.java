@@ -18,7 +18,9 @@ public class JwtUtil {
 
     @Value("${jwt.secret}")
     private String secretKey;
-    private final long expirationMs = 1000 * 60 * 60 * 24; // 24h
+
+    @Value("${jwt.expiration}")
+    private long expirationMs;
 
     public String generateToken(String username, List<String> roles) {
         Map<String, Object> claims = new HashMap<>();
@@ -55,6 +57,10 @@ public class JwtUtil {
             return ((List<?>) roles).stream().map(Object::toString).collect(Collectors.toList());
         }
         return Collections.emptyList();
+    }
+
+    public long getExpirationSeconds() {
+        return expirationMs / 1000;
     }
 
     private Key getSignInKey() {

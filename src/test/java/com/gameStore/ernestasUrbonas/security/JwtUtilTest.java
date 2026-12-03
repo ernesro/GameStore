@@ -1,5 +1,9 @@
 package com.gameStore.ernestasUrbonas.security;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -7,7 +11,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 public class JwtUtilTest {
 
     private JwtUtil jwtUtil;
@@ -17,7 +20,10 @@ public class JwtUtilTest {
 
         jwtUtil = new JwtUtil();
         ReflectionTestUtils.setField(jwtUtil, "secretKey", "dGVzdFNlY3JldEtleUZvclRlc3RpbmdPbmx5MTIzNDU2Nzg=");
+        ReflectionTestUtils.setField(jwtUtil, "expirationMs", 900_000L);
     }
+
+    private static final String SECRET = "dGVzdFNlY3JldEtleUZvclRlc3RpbmdPbmx5MTIzNDU2Nzg=";
 
     @Test
     public void generateToken_ShouldReturnAToken() {
@@ -95,5 +101,27 @@ public class JwtUtilTest {
         //ASSERT----------------------------------------------------------------------
 
         assertThat(result).contains("ADMIN");
+    }
+
+    @Test
+    public void generateToken_shouldRespectConfiguredExpiration() {
+
+        //ARRANGE---------------------------------------------------------------------
+
+        String token = jwtUtil.generateToken("test", List.of("ADMIN"));
+
+        //ACT-------------------------------------------------------------------------
+
+        Claims claims = Jwts.parserBuilder()
+                .setSigningKey(Keys.hmacShaKeyFor(Decoders.BASE64.decode(SECRET)))
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+
+        //ASSERT----------------------------------------------------------------------
+
+        long lifetimeMs = claims.getExpiration().getTime() - claims.getIssuedAt().getTime();
+        assertThat(lifetimeMs).isEqualTo(900_000L);
+        assertThat(jwtUtil.getExpirationSeconds()).isEqualTo(900L);
     }
 }
